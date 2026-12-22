@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Book Sudoku</title>
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#2259b5">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#14171f">
 <meta name="claude:search" content="A Sudoku phone app: photograph a page of a puzzle book and play the puzzles. Classic grid with notes, hints, undo, timer and dark mode.">
 <style>
 :root{--bg:#fff;--ink:#22262f;--mut:#6b7488;--line:#bec6d6;--box:#343c50;--hi:#e2ebf4;--same:#c8d9ec;--sel:#b8e2fd;--blue:#2259b5;--bad:#d9363e;--badbg:#fbe0e2;--soft:#e9eef5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -41,7 +41,7 @@ const fmt=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 const ic=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const done=p=>p.val.every((v,i)=>v==p.sol[i]);
 
-function home(){cur=draft=null;app.innerHTML=`<div class="row"><h1>Book Sudoku</h1><button id="th">${isDark()?'Light':'Dark'} mode</button></div>
+function home(){cur=draft=null;document.querySelector('meta[name=theme-color]').content=isDark()?'#14171f':'#ffffff';app.innerHTML=`<div class="row"><h1>Book Sudoku</h1><button id="th">${isDark()?'Light':'Dark'} mode</button></div>
 <div class="col"><label class="btn pri" style="text-align:center" ${busy||!window.claude?'hidden':''}>Take or choose a photo<input id="file" type="file" accept="image/*" hidden></label>
 <button id="hand">Type in a puzzle</button><p id="msg" role="status"></p><div id="list" class="col"></div></div>`;
 document.getElementById('msg').textContent=msg;

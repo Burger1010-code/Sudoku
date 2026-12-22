@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Book Sudoku</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#2259b5">
+<meta name="claude:search" content="A Sudoku phone app: photograph a page of a puzzle book and play the puzzles. Classic grid with notes, hints, undo, timer and dark mode.">
+<style>
+:root{--bg:#fff;--ink:#22262f;--mut:#6b7488;--line:#bec6d6;--box:#343c50;--hi:#e2ebf4;--same:#c8d9ec;--sel:#b8e2fd;--blue:#2259b5;--bad:#d9363e;--badbg:#fbe0e2;--soft:#e9eef5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171f;--ink:#e8ecf4;--mut:#939cb2;--line:#353d4f;--box:#8a94ac;--hi:#222a3a;--same:#33415c;--sel:#24527a;--blue:#7fb0ff;--bad:#ff7a80;--badbg:#4a222a;--soft:#242b39;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14171f;--ink:#e8ecf4;--mut:#939cb2;--line:#353d4f;--box:#8a94ac;--hi:#222a3a;--same:#33415c;--sel:#24527a;--blue:#7fb0ff;--bad:#ff7a80;--badbg:#4a222a;--soft:#242b39;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:460px;margin:auto;padding:12px}
+button,.btn{font:inherit;color:inherit;background:var(--soft);border:0;border-radius:12px;padding:12px 16px;cursor:pointer;touch-action:manipulation}
+.pri{background:var(--blue);color:var(--bg);font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
+.col{display:grid;gap:10px}h1{font-size:28px;margin:0}p{color:var(--mut)}
+.stat{font-size:14px;color:var(--mut);text-align:center}.stat b{display:block;color:var(--ink);font-weight:500;font-size:17px}
+#grid{display:grid;grid-template-columns:repeat(9,1fr);border:2px solid var(--box);aspect-ratio:1;grid-template-rows:repeat(9,1fr)}
+.c{border:solid var(--line);border-width:0 1px 1px 0;display:grid;place-items:center;font-size:min(7vw,32px);min-width:0;min-height:0;user-select:none}
+.c:nth-child(3n):not(:nth-child(9n)){border-right:2px solid var(--box)}.c:nth-child(9n){border-right:0}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--box)}.c:nth-child(n+73){border-bottom:0}
+.hi{background:var(--hi)}.same{background:var(--same)}.sel{background:var(--sel)}.mine{color:var(--blue)}.bad{color:var(--bad);background:var(--badbg)}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;font-size:min(2.4vw,11px);color:var(--mut);place-items:center;line-height:1}
+.tools button{background:none;color:var(--mut);font-size:13px;flex:1;padding:6px;position:relative}.tools svg{display:block;margin:0 auto 4px;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#pad{display:grid;grid-template-columns:repeat(9,1fr)}#pad button{background:none;color:var(--blue);font-size:min(10vw,44px);padding:4px 0;touch-action:none}
+[hidden]{display:none!important}
+</style></head><body><main id="app"></main>
+<script>
+const app=document.getElementById('app'),KEY='booksudoku';
+let S={list:[],theme:null},cur=null,sel=0,notes=false,paused=false,hist=[],draft=null,sample=null,msg='',busy=false;
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const theme=()=>{if(S.theme)document.documentElement.dataset.theme=S.theme};
+const isDark=()=>S.theme?S.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+const peers=i=>[...Array(81).keys()].filter(j=>j!=i&&(j/9|0)==(i/9|0)||j!=i&&j%9==i%9||j!=i&&(j/27|0)==(i/27|0)&&(j%9/3|0)==(i%9/3|0));
+const P=[...Array(81).keys()].map(peers);
+function solve(g){if(g.some((v,i)=>v&&P[i].some(j=>g[j]==v)))return[];const out=[],a=[...g];
+(function go(){let best=-1,opts;for(let i=0;i<81;i++)if(!a[i]){const o=[1,2,3,4,5,6,7,8,9].filter(n=>!P[i].some(j=>a[j]==n));if(!opts||o.length<opts.length){best=i;opts=o;if(o.length<2)break}}
+if(best<0){out.push([...a]);return}for(const n of opts){a[best]=n;go();a[best]=0;if(out.length>1)return}})();return out}
+const fmt=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const ic=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const done=p=>p.val.every((v,i)=>v==p.sol[i]);
+
+function home(){cur=draft=null;app.innerHTML=`<div class="row"><h1>Book Sudoku</h1><button id="th">${isDark()?'Light':'Dark'} mode</button></div>
+<div class="col"><label class="btn pri" style="text-align:center" ${busy||!window.claude?'hidden':''}>Take or choose a photo<input id="file" type="file" accept="image/*" hidden></label>
+<button id="hand">Type in a puzzle</button><p id="msg" role="status"></p><div id="list" class="col"></div></div>`;
+document.getElementById('msg').textContent=msg;
+document.getElementById('th').onclick=()=>{S.theme=isDark()?'light':'dark';theme();save();home()};
+document.getElementById('file').onchange=e=>e.target.files[0]&&scan(e.target.files[0]);
+document.getElementById('hand').onclick=()=>edit([{g:Array(81).fill(0)}]);
+const L=document.getElementById('list');
+S.list.forEach((p,k)=>{const d=document.createElement('div');d.className='row';d.style.margin=0;
+const a=document.createElement('button');a.style.cssText='flex:1;text-align:left';a.textContent=`${p.name}, ${done(p)?'solved':p.val.filter(v=>v).length+'/81'}, ${fmt(p.time)}`;a.onclick=()=>open(p);
+const x=document.createElement('button');x.textContent='Delete';let sure=false;x.onclick=()=>{if(!sure){sure=true;x.textContent='Really delete?';return}S.list.splice(k,1);save();home()};
+d.append(a,x);L.append(d)});
+if(!S.list.length)L.innerHTML='<p>Your puzzles will show up here. Tap “Type in a puzzle” to copy one from your book.</p>'}
+
+async function scan(file){if(!sample){msg='Photo reading isn’t available here. Open the app in Claude while signed in, or type the puzzle in.';return home()}
+busy=true;msg='Reading your page. This can take a minute…';home();
+try{const r=await sample.json('The image is a page from a Sudoku book, usually with three puzzles. Transcribe every 9x9 grid, top to bottom then left to right. Include only PRINTED given digits, ignore handwriting and pencil marks. Use "." for empty cells. Reply with only JSON: {"puzzles":[["53..7....", ...9 row strings of exactly 9 characters]]}',{images:file,modelTier:'complex'});
+const found=r.puzzles.map(rows=>({g:Array.from({length:81},(_,i)=>+(rows[i/9|0]||'')[i%9]||0)}));
+if(!found.length)throw 0;busy=false;msg='';edit(found)}
+catch(e){busy=false;msg=e.code=='rate_limited'?'Claude usage limit reached. Try again later.':e.code=='not_granted'?'Photo reading needs your permission to use Claude. Reload to be asked again.':'Couldn’t read that photo. Try a sharper, straighter one.';home()}}
+
+function edit(found,k=0,kept=[]){draft=found[k].g;sel=0;
+const next=()=>{if(k+1<found.length)return edit(found,k+1,kept);if(kept.length){S.list.unshift(...kept);save();msg=''}home()};
+app.innerHTML=`<div class="row"><button id="x">Cancel</button><b>Check puzzle ${k+1} of ${found.length}</b><button id="skip">Skip</button></div>
+<p>Compare with your book. Tap a wrong cell, then the right number.</p><div id="grid"></div><div id="pad"></div><div class="col"><button id="er">Erase cell</button><button id="ok" class="pri">Looks right</button><p id="msg" role="status"></p></div>`;
+const draw=()=>cells(i=>[draft[i]||'',i==sel?'sel':'']);
+pad(n=>{draft[sel]=n;draw()});grid(i=>{sel=i;draw()});draw();
+const $=id=>document.getElementById(id);$('x').onclick=home;$('skip').onclick=next;$('er').onclick=()=>{draft[sel]=0;draw()};
+$('ok').onclick=()=>{const s=solve(draft);if(s.length!=1){$('msg').textContent=s.length?'This has more than one solution, so a digit is probably missing.':'This can’t be solved, so a digit is wrong. Check against the book.';return}
+const d=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short'});kept.push({name:`${d}, puzzle ${k+1}`,given:[...draft],val:[...draft],sol:s[0],notes:Array.from({length:81},()=>[]),time:0,mist:0});next()}}
+
+function grid(tap){const G=document.getElementById('grid');for(let i=0;i<81;i++){const c=document.createElement('div');c.className='c';c.dataset.i=i;c.onclick=()=>tap(i);G.append(c)}}
+function cells(f){[...document.getElementById('grid').children].forEach((c,i)=>{const[t,cl]=f(i);c.className='c '+cl;if(Array.isArray(t)){c.innerHTML='<div class="notes">'+[1,2,3,4,5,6,7,8,9].map(n=>`<span>${t.includes(n)?n:''}</span>`).join('')+'</div>'}else c.textContent=t})}
+function pad(f){const E=document.getElementById('pad');E.className='row';for(let n=1;n<=9;n++){const b=document.createElement('button');b.textContent=n;
+let dragged=false;b.onpointerup=e=>{const c=document.elementFromPoint(e.clientX,e.clientY)?.closest('.c');dragged=!!c;if(c){sel=+c.dataset.i;f(n)}};
+b.onclick=()=>{if(!dragged)f(n);dragged=false};E.append(b)}}
+
+function open(p){cur=p;hist=[];paused=false;notes=false;sel=p.val.indexOf(0);if(sel<0)sel=0;
+app.innerHTML=`<div class="row"><button id="back">Back</button><div class="stat">Mistakes<b id="mi"></b></div><div class="stat">Time<b id="ti"></b></div><button id="pa">Pause</button></div>
+<div id="grid"></div><p id="msg" role="status" style="text-align:center;min-height:1.2em;margin:8px 0"></p>
+<div class="row tools"><button id="un">${ic('M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3')}Undo</button><button id="er">${ic('M7 19 3 15 14 4l7 7-8 8H7m3-11 7 7M13 19h8')}Erase</button><button id="no">${ic('M4 20l1-5L16 4l4 4L9 19zM13 20h8')}<span></span></button><button id="hn">${ic('M9 18h6m-5 3h4M12 3a6 6 0 0 0-3 11v1h6v-1a6 6 0 0 0-3-11')}Hint</button></div><div id="pad"></div>`;
+const $=id=>document.getElementById(id);grid(i=>{sel=i;draw()});pad(put);
+$('back').onclick=()=>{save();home()};
+$('pa').onclick=()=>{paused=!paused;draw()};
+$('un').onclick=()=>{const h=hist.pop();if(h&&!paused){p.val=h.v;p.notes=h.n;draw();save()}};
+$('er').onclick=()=>{if(paused||p.val[sel]==p.sol[sel])return;snap();p.val[sel]=0;p.notes[sel]=[];draw();save()};
+$('no').onclick=()=>{notes=!notes;draw()};
+$('hn').onclick=()=>{if(paused||done(p))return;if(p.val[sel]==p.sol[sel])sel=p.val.findIndex((v,i)=>v!=p.sol[i]);place(p.sol[sel])};
+draw()}
+const snap=()=>hist.push({v:[...cur.val],n:cur.notes.map(a=>[...a])});
+function place(n){snap();cur.val[sel]=n;cur.notes[sel]=[];if(n==cur.sol[sel])P[sel].forEach(j=>cur.notes[j]=cur.notes[j].filter(x=>x!=n));else cur.mist++;draw();save()}
+function put(n){const p=cur;if(paused||p.val[sel]==p.sol[sel])return;
+if(notes){snap();p.val[sel]=0;const a=p.notes[sel];p.notes[sel]=a.includes(n)?a.filter(x=>x!=n):[...a,n];draw();save()}else if(p.val[sel]!=n)place(n)}
+function draw(){const p=cur,$=id=>document.getElementById(id),v=p.val[sel];
+cells(i=>{if(paused)return['',''];const x=p.val[i];let cl=i==sel?'sel':v&&x==v?'same':P[sel].includes(i)?'hi':'';if(x&&!p.given[i])cl+=x==p.sol[i]?' mine':' bad';return[x||(p.notes[i].length?p.notes[i]:''),cl]});
+$('mi').textContent=p.mist;$('ti').textContent=fmt(p.time);$('pa').textContent=paused?'Resume':'Pause';
+$('no').querySelector('span').textContent='Notes '+(notes?'on':'off');$('no').style.color=notes?'var(--blue)':'';
+[...$('pad').children].forEach((b,k)=>{b.disabled=p.val.filter((x,i)=>x==k+1&&x==p.sol[i]).length==9;b.style.opacity=b.disabled?.2:''});$('msg').textContent=done(p)?`Solved in ${fmt(p.time)}. Well done!`:paused?'Paused':''}
+setInterval(()=>{if(cur&&!paused&&!document.hidden&&!done(cur)){cur.time++;document.getElementById('ti').textContent=fmt(cur.time);save()}},1000);
+theme();home();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
